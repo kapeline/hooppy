@@ -40,6 +40,33 @@ th{color:var(--muted);font-weight:500;font-size:12px}
 .hidden{display:none}
 .msg{padding:10px 12px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:14px;margin-top:10px;white-space:pre-wrap}
 .pill{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+summary{cursor:pointer}
+summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+.fold>summary,.month>summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;list-style:none;padding:3px 0}
+.fold>summary::-webkit-details-marker,.month>summary::-webkit-details-marker{display:none}
+.fold>summary::before,.month>summary::before{content:"";border:solid var(--accent);border-width:0 2px 2px 0;width:7px;height:7px;transform:rotate(-45deg);margin:0 4px 0 2px}
+.fold[open]>summary::before,.month[open]>summary::before{transform:rotate(45deg) translateY(-2px)}
+.fold[open]>summary{margin-bottom:10px}
+.fold>summary h2,.month-name{font-weight:600;margin:0}
+.month{border-top:1px solid var(--line)}
+.month>summary{padding:12px 2px}
+.month>summary:hover .month-name,.fold>summary:hover h2{color:var(--accent)}
+.month-count,.fold-info,.empty{font-size:13px;color:var(--muted)}
+.month-count,.fold-info{margin-left:auto}
+.attention{color:var(--warn)}
+.scroll{overflow-x:auto}
+.scroll td{overflow-wrap:anywhere}
+.scroll td:nth-child(2){min-width:108px}
+
+#yRows button{font-size:12px;padding:4px 8px;margin:3px 2px}
+#yRows td:last-child{width:42%}
+#yRows .hint{overflow-wrap:anywhere}
+#yRows .pill{font-weight:600}
+#yRows .st-err{color:var(--err)}
+#yRows .st-ok{color:var(--ok)}
+#yRows .st-run{color:var(--warn)}
+#yRows .cap{margin:3px 0}
+#yAccSel{max-width:100%}
 </style>
 </head>
 <body>
@@ -98,16 +125,13 @@ th{color:var(--muted);font-weight:500;font-size:12px}
       <div class="msg hidden" id="planMsg"></div>
     </div>
 
-    <div class="card hidden" id="listCard">
-      <h2>Что получится</h2>
-      <table>
-        <thead><tr><th>#</th><th>Файл</th><th>Когда</th><th>Подпись</th><th>Статус</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-    </div>
+    <details class="card fold hidden" id="listCard" data-fold="plan" open>
+      <summary><h2>Что получится</h2><span class="fold-info" id="listCount"></span></summary>
+      <div id="rows"></div>
+    </details>
 
-    <div class="card" id="yCard">
-      <h2>Яппи: что выложено</h2>
+    <details class="card fold" id="yCard" data-fold="yappy" open>
+      <summary><h2>Яппи: что выложено</h2><span class="fold-info" id="yCount"></span></summary>
       <div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><span class="hint">В Яппи в этом браузере открыт аккаунт:</span><select id="yAccSel"></select></div>
       <div class="hint" id="yInfo">Проверяю расширение…</div>
       <div class="row" style="gap:8px;align-items:center;margin:8px 0">
@@ -115,17 +139,14 @@ th{color:var(--muted);font-weight:500;font-size:12px}
         <a class="hint" href="https://yappy.media/" target="_blank" rel="noopener">открыть Яппи, посмотреть профиль самой</a>
       </div>
       <div id="yCheckOut" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:8px;font-size:13px;line-height:1.5"></div>
-      <table>
-        <thead><tr><th>Видео</th><th>Когда</th><th>Статус</th></tr></thead>
-        <tbody id="yRows"></tbody>
-      </table>
-    </div>
-  <div class="card hidden" id="watchCard">
-<h2>Слежка за публикациями</h2>
+      <div id="yRows"></div>
+    </details>
+  <details class="card fold hidden" id="watchCard" data-fold="watch" open>
+<summary><h2>Слежка за публикациями</h2><span class="fold-info" id="watchCount"></span></summary>
 <div class="hint" style="margin:0 0 8px">Пока вкладка открыта, сайт проверяет каждый пост через 3, 10, 20, 30, 40, 50 и 60 минут после выхода. Ошибку нужно увидеть два раза подряд, потом он перевыкладывает пост на упавшую страницу с подписью и хештегами. Не получилось — сигнал.</div>
-<table><thead><tr><th>Видео</th><th>Вышло</th><th>Проверки</th><th>Статус</th></tr></thead><tbody id="watchRows"></tbody></table>
+<div class="scroll"><table><thead><tr><th>Видео</th><th>Вышло</th><th>Проверки</th><th>Статус</th></tr></thead><tbody id="watchRows"></tbody></table></div>
 <div class="row" style="margin-top:10px"><button id="watchClear" class="ghost small">Убрать завершённые</button></div>
-</div>
+</details>
 </section>
 
   <!-- ПРОЕКТЫ -->
@@ -195,6 +216,90 @@ const store={
 };
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
+
+// Calendar months in the same local time zone as the displayed schedule.
+const monthly = (() => {
+  const dates = new Intl.DateTimeFormat('ru-RU', { month: 'long' });
+  const keyOf = value => {
+    const d = new Date(value);
+    return value == null || !Number.isFinite(+d) ? '' :
+      d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  };
+  const remembered = (id, fallback) => {
+    try {
+      const saved = localStorage.getItem('zal.fold.' + id);
+      if (saved !== null) return saved === '1';
+    } catch {}
+    return fallback;
+  };
+  document.addEventListener('toggle', event => {
+    const box = event.target;
+    if (box.tagName !== 'DETAILS' || !box.dataset.fold || !box.isConnected) return;
+    try { localStorage.setItem('zal.fold.' + box.dataset.fold, box.open ? '1' : '0'); } catch {}
+  }, true);
+  function init() {
+    document.querySelectorAll('details[data-fold]').forEach(el => {
+      el.open = remembered(el.dataset.fold, el.open);
+    });
+  }
+  function render(host, jobs, row, headings, stateOf, plan = false) {
+    const current = keyOf(Date.now());
+    const groups = new Map();
+    for (const job of jobs) {
+      const key = keyOf(job.when);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(job);
+    }
+    const boxes = new Map([...host.querySelectorAll(':scope > details')].map(el => [el.dataset.month, el]));
+    if (!jobs.length) {
+      if (!host.querySelector('.empty')) host.innerHTML = '<p class="empty">Очередь пуста</p>';
+      return;
+    }
+    host.querySelector('.empty')?.remove();
+    for (const [key, box] of boxes) if (!groups.has(key)) box.remove();
+    const keys = [...groups.keys()].sort();
+    if (!plan) keys.reverse();
+    for (const [i, key] of keys.entries()) {
+      const items = groups.get(key);
+      let box = boxes.get(key);
+      if (!box) {
+        box = document.createElement('details');
+        box.className = 'month';
+        box.dataset.month = key;
+        box.dataset.fold = (plan ? 'plan.' : 'yappy.') + (key || 'undated');
+        box.open = remembered(box.dataset.fold, plan ? i === 0 : key === current);
+        box.innerHTML = '<summary><span class="month-name"></span><span class="month-count"></span></summary>' +
+          '<div class="scroll"><table><thead><tr>' + headings + '</tr></thead><tbody></tbody></table></div>';
+        const name = key ? dates.format(new Date(items[0].when)) + ' ' + key.split('-')[0] : 'Без даты';
+        box.querySelector('.month-name').textContent = name[0].toUpperCase() + name.slice(1);
+      }
+      if (host.children[i] !== box) host.insertBefore(box, host.children[i] || null);
+      const states = items.map(stateOf);
+      const pending = states.filter(s => ['wait','run','recv','sending','remote'].includes(s)).length;
+      const problems = states.filter(s => ['check','err'].includes(s)).length;
+      const count = box.querySelector('.month-count');
+      const desc = 'Всего ' + items.length + (pending ? ' · в очереди ' + pending : '') +
+        (problems ? ' · проверить ' + problems : '');
+      if (count.textContent !== desc) count.textContent = desc;
+      count.classList.toggle('attention', !!problems);
+      // Leave unchanged rows, open logs and keyboard focus intact on every poll.
+      const body = box.querySelector('tbody');
+      const html = items.map(row).join('');
+      if (body.lastRows !== html) {
+        const logs = new Set([...body.querySelectorAll('details[open]')].map(el => el.dataset.id));
+        const active = body.contains(document.activeElement) ? document.activeElement : null;
+        body.innerHTML = html;
+        body.lastRows = html;
+        for (const log of body.querySelectorAll('details')) log.open = logs.has(log.dataset.id);
+        if (active?.dataset.id) [...body.querySelectorAll('button')].find(b =>
+          b.dataset.id === active.dataset.id && b.dataset.a === active.dataset.a && b.className === active.className
+        )?.focus({ preventScroll: true });
+      }
+    }
+  }
+  return { init, render, keyOf };
+})();
+monthly.init();
 
 /* ---------- состояние ---------- */
 const DEFAULT_PROJECTS=[
@@ -469,13 +574,23 @@ $('#btnPlan').onclick=()=>{
 
 function renderRows(){
   $('#listCard').classList.toggle('hidden',!queue.length);
-  $('#rows').innerHTML=queue.map((q,i)=>{
+  const errors=queue.filter(q=>q.state==='err'||q.err).length;
+  $('#listCount').textContent='Обработано '+queue.filter(q=>q.state==='ok'||q.yDone).length+' из '+queue.length+(errors?' · проверить '+errors:'');
+  $('#listCount').classList.toggle('attention',!!errors);
+  const host=$('#rows');
+  const headings='<th>#</th><th>Файл</th><th>Когда</th><th>Подпись</th><th>Статус</th>';
+  const plan=queue.map((q,i)=>({q,i,when:q.when?.date?.getTime()??null}));
+  const row=({q,i})=>{
     const when=q.when?(q.when.now?'<b>сразу</b>':esc(fmt(q.when.date))):'—';
-    const st={wait:['ожидает','st-wait'],run:['загрузка…','st-run'],zip:['сжатие…','st-run'],ok:['готово ✓','st-ok'],err:['ошибка','st-err']}[q.state];
+    const st={wait:q.yDone?['в очереди Яппи','st-ok']:['ожидает','st-wait'],run:['загрузка…','st-run'],zip:['сжатие…','st-run'],ok:['готово ✓','st-ok'],err:['ошибка','st-err']}[q.state];
     return `<tr><td>${i+1}</td><td>${esc(q.name)}<div class="cap">${(q.file.size/1048576).toFixed(1)} МБ${q.zipInfo?' → '+q.zipInfo:''}</div></td><td>${when}${likeeWhenHtml(q)}${q.yWhen?'<div class="cap">Яппи: '+(q.yWhen.now?'сразу':esc(fmt(q.yWhen.date)))+'</div>':''}</td>
       <td class="cap">${q.caption?esc(q.caption):'—'}${(q.caption&&cur().yappyOn&&yMine(cur(),q))?'<div class="cap" style="white-space:pre-line">Яппи: '+esc(yCaption(q.caption,cur().yTags))+'</div>':''}</td>
       <td class="${st[1]}">${st[0]}${(q.state==='run'||q.state==='zip')?`<div class="bar"><i style="width:${q.pct}%"></i></div>`:''}${q.err?`<div class="cap st-err">${esc(q.err)}</div>`:''}</td></tr>`;
-  }).join('');
+  };
+  if(new Set(plan.map(x=>monthly.keyOf(x.when))).size>1){
+    if(host.querySelector(':scope > .scroll'))host.replaceChildren();
+    monthly.render(host,plan,row,headings,x=>x.q.err?'err':x.q.yDone?'ok':x.q.state,true);
+  }else host.innerHTML=plan.length?'<div class="scroll"><table><thead><tr>'+headings+'</tr></thead><tbody>'+plan.map(row).join('')+'</tbody></table></div>':'';
 }
 
 function uploadFile(file,onPct){
@@ -605,7 +720,7 @@ catch(e3){if(e3.status===401)throw e3;lm=await uploadFile(fileToSend,()=>{});lre
 registerWatch(q.name+' (Лайк)',lp,lres&&lres.id,lwhen,q.caption,lm,0,p.name);
 }catch(e4){q.err=(q.err?q.err+'; ':'')+'Лайк не создан: '+e4.message;alarm('Лайк-пост не создан для «'+q.name+'»: '+e4.message)}
 }
-      if(p.yappyOn&&!p.yappy&&!skipY&&yMine(p,q)){
+      if(p.yappyOn&&!p.yappy&&!skipY&&!q.yDone&&yMine(p,q)){
         try{await yappySend(q,()=>{},fileToSend);q.yDone=true}
         catch(e5){q.err=(q.err?q.err+'; ':'')+'Яппи не принял: '+e5.message;alarm('Яппи: «'+q.name+'» не передан расширению — '+e5.message)}
       }
@@ -660,7 +775,7 @@ $('#btnYappy').onclick=async()=>{
   }
   busy=false;$('#btnPlan').disabled=false;$('#btnGo').disabled=false;$('#btnYappy').disabled=false;
   msg.className='msg '+(failed?'st-err':'st-ok');
-  msg.textContent=failed?('В Яппи передано: '+done+'. Не вышло: '+failed+' (причина в строке видео). Нажми кнопку ещё раз — уйдут только оставшиеся.'):('Готово: '+done+' видео переданы расширению Яппи — оно выложит их само в нужное время (Chrome открыт, вход в yappy.media выполнен).');
+  msg.textContent=failed?('В Яппи передано: '+done+'. Не вышло: '+failed+' (причина в строке видео). Нажми кнопку ещё раз — уйдут только оставшиеся.'):('В очередь Яппи добавлено видео: '+done+'. Проверь статус ниже. Для местной очереди оставь браузер открытым и не выходи из Яппи.');
 };
 
 function onProjInfoOnly(){const p=cur();if(p.yappy){onProj();return}const set=hooppySets.find(s=>s.id===p.hooppyId);$('#projInfo').innerHTML='Набор страниц: <b>'+esc(set?set.name:'ID '+p.hooppyId)+'</b> · подписей: '+p.captions.length+' · следующая: №'+((p.nextCap%Math.max(1,p.captions.length))+1)}
@@ -956,6 +1071,9 @@ async function tick(){
 }
 function renderWatch(){
   $('#watchCard').classList.toggle('hidden',!watch.length);
+  const alarms=watch.filter(w=>w.state==='alarm').length;
+  $('#watchCount').textContent='Следим за '+watch.filter(w=>w.state==='watch').length+' из '+watch.length+(alarms?' · сигналов '+alarms:'');
+  $('#watchCount').classList.toggle('attention',!!alarms);
   const lab={watch:['следим','st-run'],done:['готово ✓','st-ok'],alarm:['СИГНАЛ','st-err']};
   $('#watchRows').innerHTML=watch.map(w=>{
     const v=Object.values(w.st),ok=v.filter(x=>x==='ok'||x==='skip').length,total=Object.values(w.pages).reduce((a,b)=>a+b.length,0);
@@ -1056,29 +1174,48 @@ renderWatch();setInterval(tick,20000);setTimeout(tick,3000);
 if(!token())showTab({btn:'tabSet',view:'viewSet'});
 
 /* ---------- Яппи: статусы выкладок из расширения ---------- */
-const Y_ST={recv:['принимается','#888'],wait:['ждёт','#4f6fe0'],run:['выкладывается…','#c99200'],ok:['выложено','#2fa863'],dry:['проверка ок','#2fa863'],err:['ошибка','#d6393f'],check:['проверь вручную','#e07b00']};
-const yEsc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const Y_ST={recv:'принимается',wait:'ждёт',run:'выкладывается…',ok:'выложено',dry:'проверка прошла',err:'ошибка',check:'проверь вручную',sending:'передача на сервер',remote:'на сервере'};
+const yEsc=esc;
+const yState=j=>yAck.has(j.id)&&['check','err'].includes(j.state)?'ok':j.state;
+function yRow(j){
+  const k=yState(j),acked=k!==j.state;
+  const status=acked?'вышло (ты подтвердила)':j.acceptedByYappy&&k==='ok'?'Яппи принял':(Y_ST[k]||k);
+  const cls=k==='ok'||k==='dry'?'st-ok':k==='err'?'st-err':k==='check'||k==='run'?'st-run':'';
+  const id=esc(j.id);
+  const retry=j.server||['run','recv','sending','remote'].includes(j.state)?'':
+    ' <button class="ghost yRetry" data-id="'+id+'" data-st="'+esc(j.state)+'">'+
+    (yNeedFile.has(j.id)?'выбрать файл и отправить':(['ok','dry'].includes(j.state)?'выложить заново':
+    j.state==='wait'?'проверить и выложить':'ещё раз'))+'</button>';
+  const ack=['check','err'].includes(k)?' <button class="ghost yOk" data-id="'+id+'">всё ок, вышло</button>':'';
+
+  const time=Number.isFinite(j.when)?esc(fmt(new Date(j.when))):'—';
+  const done=k==='ok'&&j.doneAt&&!acked&&Math.abs(j.doneAt-j.when)>60000?'<div class="cap">Принято '+esc(fmt(new Date(j.doneAt)))+'</div>':'';
+  return '<tr><td>'+esc(j.name)+(j.server?'<div class="cap">Через сервер</div>':'')+'</td><td>'+time+done+
+    '</td><td><span class="pill '+cls+'">'+esc(status)+'</span>'+
+    (j.err&&!acked?'<div class="hint">'+esc(j.err)+'</div>':'')+ack+retry+'</td></tr>';
+}
 let yPolling=false;
 async function yPoll(){
   if(yPolling)return;yPolling=true;
-  const info=$('#yInfo'),body=$('#yRows');
+  const info=$('#yInfo'),body=$('#yRows'),badge=$('#yCount');
   try{
-    let p;
-    try{p=await yappyBridge({type:'ping'},1500)}
-    catch(e){info.textContent='Расширение «Заливатор → Яппи» не отвечает. Если оно стоит, обнови страницу (Ctrl+Shift+R); если нет, поставь версию 1.2.0.';body.innerHTML='';return}
-    let l;
-    try{l=await yappyBridge({type:'list'},5000)}
-    catch(e){info.textContent='Расширение старое'+(p.version?' (v'+p.version+')':'')+': статусы не видно. Поставь версию 1.2.0 (chrome://extensions → обновить).';body.innerHTML='';return}
+    const p=await yappyBridge({type:'ping'},4000);
+    const l=await yappyBridge({type:'list'},8000);
     const jobs=(l.jobs||[]).sort((a,b)=>b.when-a.when);
-    const cnt={};jobs.forEach(j=>{const k=(yAck.has(j.id)&&(j.state==='check'||j.state==='err'))?'ok':j.state;cnt[k]=(cnt[k]||0)+1});
-    info.textContent='Расширение v'+p.version+' на связи. Яппи-аккаунт этого браузера: '+(yAccName(store.get('yAcc',''))||'НЕ ВЫБРАН')+'. '+(jobs.length?Object.keys(cnt).map(k=>(Y_ST[k]?Y_ST[k][0]:k)+': '+cnt[k]).join(' · ')+'. ':'Очередь пуста. ')+'Chrome должен быть открыт в моменты выкладки.';
-    body.innerHTML=jobs.slice(0,40).map(j=>{
-      const acked=yAck.has(j.id)&&(j.state==='check'||j.state==='err'||j.state==='wait');
-      const st=acked?['вышло (ты подтвердила)','#2fa863']:(Y_ST[j.state]||[j.state,'#888']);
-      const again=' <button class="ghost yRetry" data-id="'+yEsc(j.id)+'" data-st="'+j.state+'">'+(yNeedFile.has(j.id)?'выбрать файл и отправить':(j.state==='ok'||j.state==='dry'?'выложить заново':(j.state==='err'||j.state==='check'?'ещё раз':'проверить и выложить')))+'</button>';
-      return '<tr><td>'+yEsc(j.name)+'</td><td>'+fmt(new Date(j.when))+'</td><td><span style="background:'+st[1]+';color:#fff;border-radius:10px;padding:2px 8px;font-size:12px">'+st[0]+'</span>'+(j.err&&!acked?'<div class="hint">'+yEsc(j.err)+'</div>':'')+(!acked&&(j.state==='check'||j.state==='err')?' <button class="ghost yOk" data-id="'+yEsc(j.id)+'">всё ок, вышло</button>':'')+again+'</td></tr>';
-    }).join('');
-    document.title=(cnt.err||cnt.check?'⚠ ':'')+document.title.replace(/^⚠ /,'');
+    const cnt={};
+    for(const j of jobs){const k=yState(j);cnt[k]=(cnt[k]||0)+1}
+    const problems=(cnt.check||0)+(cnt.err||0);
+    badge.textContent='Всего '+jobs.length+(problems?' · проверить '+problems:'')+(l.live===false?' · пауза':'');
+    badge.classList.toggle('attention',!!problems||l.live===false);
+    info.textContent='Расширение v'+p.version+' · '+(yAccName(store.get('yAcc',''))||'аккаунт не выбран')+'. '+
+      (jobs.length?Object.keys(cnt).map(k=>(Y_ST[k]||k)+': '+cnt[k]).join(' · ')+'. ':'')+
+      (l.live===false?'Расписание на паузе. ':'')+(cnt.sending?'Не выключай компьютер, пока все файлы не приняты сервером. ':'')+'Для местной очереди оставь браузер открытым.';
+    monthly.render(body,jobs,yRow,'<th>Видео</th><th>Когда</th><th>Статус</th>',yState);
+    document.title=(problems?'⚠ ':'')+document.title.replace(/^⚠ /,'');
+  }catch(e){
+    info.textContent='Не удалось обновить очередь. Проверь расширение «Заливатор → Яппи» и обнови страницу после завершения загрузки.';
+    badge.textContent='Нет связи';
+    badge.classList.add('attention');
   }finally{yPolling=false}
 }
 const yNeedFile=new Set();
@@ -1142,7 +1279,10 @@ document.addEventListener('click',async e=>{
   if(st==='check'&&!confirm('Если ролик уже вышел в Яппи, будет дубль. Повторить?'))return;
   if((st==='ok'||st==='dry')&&!confirm('Расширение считает, что ролик уже выложен. Если он правда есть в Яппи, получится дубль. Выложить заново в аккаунт «'+acc+'»?'))return;
   b.disabled=true;
-  try{await yappyBridge({type:'retry',id},4000)}catch(x){}
+  try{await yappyBridge({type:'retry',id},4000)}
+  catch(x){
+    if(st!=='ok'&&st!=='dry'){alert('Не удалось повторить: '+x.message);return}
+  }finally{b.disabled=false}
   if(st==='ok'||st==='dry'){
     await new Promise(r=>setTimeout(r,2000));
     const j=await getJob();
@@ -1171,13 +1311,14 @@ $('#yCheck').onclick=async()=>{
     try{l=await yappyBridge({type:'list'},5000)}
     catch(e){show(true,ok.concat(['Расширение не отдаёт очередь (старая версия?).']));return}
     const mine=store.get('yAcc','');
+    if(l.live===false)bad.push('Расписание в расширении на паузе.');
     if(!mine)bad.push('Не выбран Яппи-аккаунт этого браузера (список выше).');
     else ok.push('Аккаунт этого браузера: '+yAccName(mine)+'.');
     const now=Date.now(),jobs=l.jobs||[];
-    const late=jobs.filter(j=>j.state==='wait'&&now-j.when>10*60000&&!yAck.has(j.id));
+    const late=jobs.filter(j=>!j.server&&j.state==='wait'&&now-j.when>10*60000&&!yAck.has(j.id));
     const errs=jobs.filter(j=>(j.state==='err'||j.state==='check')&&!yAck.has(j.id));
     const wait=jobs.filter(j=>j.state==='wait'&&now-j.when<=10*60000);
-    late.forEach(j=>bad.push('«'+j.name+'» просрочен на '+Math.round((now-j.when)/60000)+' мин и всё ещё «ждёт» — Chrome был закрыт? Нажми «проверить и выложить» у этой строки.'));
+    late.forEach(j=>bad.push('«'+j.name+'» просрочен на '+Math.round((now-j.when)/60000)+' мин и всё ещё «ждёт» — проверь расписание и журнал в расширении.'));
     errs.forEach(j=>bad.push('«'+j.name+'»: '+(j.err||'ошибка')+' — открой Яппи и посмотри, вышел ли ролик (ссылка выше).'));
     const next=jobs.filter(j=>j.state==='wait'&&j.when>now).sort((a,b)=>a.when-b.when)[0];
     ok.push('В очереди: '+jobs.filter(j=>j.state==='wait').length+' ждут'+(next?', ближайший «'+next.name+'» — '+fmt(new Date(next.when)):'')+'.');
@@ -1191,7 +1332,3 @@ setTimeout(yPoll,1000);setInterval(yPoll,8000);
 <script src="projstats.js"></script>
 </body>
 </html>
-
-Stop Claude
-
-Stop Claude
